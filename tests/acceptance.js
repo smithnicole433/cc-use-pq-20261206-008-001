@@ -29,16 +29,42 @@ try {
   const restored = await f.agent(wall).install('garden');
   assert.equal(restored.screen.installed.manifest, substitute.digest);
   assert.equal(restored.screen.installed.epoch, recovery.channels[0].epoch);
+  const trial = await f.content('Candidate opening text for the spring rotation.');
+  const draft = await f.draft(3, [trial.item]);
+  await f.review(draft);
+  const pilot = await f.request('sender', 'channels/north/garden/pilot', 'POST', {
+    manifest: draft.digest,
+    categories: [{ formats: ['image/png', 'text/plain'], seats: 1, proofMs: 4_000 }],
+    recoveryMs: 10_000,
+    heartbeatMs: 2_000
+  });
+  const foyerPlayer = f.agent(foyer);
+  const piloted = await foyerPlayer.install('garden');
+  assert.equal(piloted.screen.installed.manifest, draft.digest);
+  assert.equal(piloted.screen.playback.state, 'pilot');
+  assert.equal((await f.claim(wall)).manifest.digest, substitute.digest);
+  await foyerPlayer.beat('garden');
+  f.advance(2_000);
+  await foyerPlayer.beat('garden');
+  f.advance(2_000);
+  assert.equal((await foyerPlayer.beat('garden')).playback.satisfied, true);
+  const expanded = await f.request('sender', 'pilots/' + pilot.round + '/expand', 'POST',
+    { expectedEpoch: restored.screen.installed.epoch });
+  assert.equal(expanded.manifest, draft.digest);
+  assert.equal((await f.state(foyer)).playback.state, 'current');
   const integrity = await f.request('auditor', 'audit/integrity');
   const audit = await f.audit();
   assert.equal(audit.at(-1).digest, integrity.digest);
-  assert.equal(audit.at(-1).kind, 'installation.confirmed');
+  assert.equal(audit.at(-1).kind, 'pilot.expanded');
   console.log(JSON.stringify({
     confirmedManifest: release.digest,
     transferAfterWithdrawal: 'lease_closed',
     playbackDuringWithdrawal: blocked.screen.playback.state,
     fallbackManifest: substitute.digest,
     fallbackEpoch: restored.screen.installed.epoch,
+    pilotRound: pilot.round,
+    pilotExpandedManifest: expanded.manifest,
+    pilotExpandedEpoch: expanded.epoch,
     audit: integrity
   }, null, 2));
 } finally {
